@@ -11,6 +11,28 @@ pub struct MatrixRainHandle {
     render_cache: Vec<RenderCharFFI>,
 }
 
+/// Map a character set index from the host app to a `CharacterSet`
+///
+/// Indices are stored in user preferences, so existing values must never
+/// change; new sets are appended. Unknown indices fall back to Japanese.
+fn character_set_from_index(index: u8) -> CharacterSet {
+    match index {
+        0 => CharacterSet::Japanese,
+        1 => CharacterSet::Hindi,
+        2 => CharacterSet::Tamil,
+        3 => CharacterSet::Sinhala,
+        4 => CharacterSet::Korean,
+        5 => CharacterSet::Jawi,
+        6 => CharacterSet::Arabic,
+        7 => CharacterSet::Hebrew,
+        8 => CharacterSet::Thai,
+        9 => CharacterSet::Mixed,
+        10 => CharacterSet::Roman,
+        11 => CharacterSet::JapaneseRoman,
+        _ => CharacterSet::Japanese,
+    }
+}
+
 /// Create a new Matrix Rain engine
 ///
 /// # Safety
@@ -23,19 +45,7 @@ pub unsafe extern "C" fn matrix_rain_new(
     color: u8,
     speed: u8,
 ) -> *mut MatrixRainHandle {
-    let character_set = match charset {
-        0 => CharacterSet::Japanese,
-        1 => CharacterSet::Hindi,
-        2 => CharacterSet::Tamil,
-        3 => CharacterSet::Sinhala,
-        4 => CharacterSet::Korean,
-        5 => CharacterSet::Jawi,
-        6 => CharacterSet::Arabic,
-        7 => CharacterSet::Hebrew,
-        8 => CharacterSet::Thai,
-        9 => CharacterSet::Mixed,
-        _ => CharacterSet::Japanese,
-    };
+    let character_set = character_set_from_index(charset);
 
     let color_scheme = match color {
         0 => ColorScheme::MatrixGreen,
@@ -157,19 +167,7 @@ pub unsafe extern "C" fn matrix_rain_set_config(
         return;
     }
 
-    let character_set = match charset {
-        0 => CharacterSet::Japanese,
-        1 => CharacterSet::Hindi,
-        2 => CharacterSet::Tamil,
-        3 => CharacterSet::Sinhala,
-        4 => CharacterSet::Korean,
-        5 => CharacterSet::Jawi,
-        6 => CharacterSet::Arabic,
-        7 => CharacterSet::Hebrew,
-        8 => CharacterSet::Thai,
-        9 => CharacterSet::Mixed,
-        _ => CharacterSet::Japanese,
-    };
+    let character_set = character_set_from_index(charset);
 
     let color_scheme = match color {
         0 => ColorScheme::MatrixGreen,
@@ -262,6 +260,25 @@ mod tests {
             matrix_rain_update(ptr::null_mut());
             matrix_rain_destroy(ptr::null_mut());
             // Should not crash
+        }
+    }
+
+    #[test]
+    fn test_character_set_indices() {
+        assert_eq!(character_set_from_index(0), CharacterSet::Japanese);
+        assert_eq!(character_set_from_index(8), CharacterSet::Thai);
+        assert_eq!(character_set_from_index(9), CharacterSet::Mixed);
+        assert_eq!(character_set_from_index(10), CharacterSet::Roman);
+        assert_eq!(character_set_from_index(11), CharacterSet::JapaneseRoman);
+        assert_eq!(character_set_from_index(255), CharacterSet::Japanese);
+    }
+
+    #[test]
+    fn test_new_uses_roman_index() {
+        unsafe {
+            let handle = matrix_rain_new(1920, 1080, 10, 0, 2);
+            assert_eq!((*handle).engine.config().character_set, CharacterSet::Roman);
+            matrix_rain_destroy(handle);
         }
     }
 

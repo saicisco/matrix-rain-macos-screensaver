@@ -3,6 +3,9 @@
 use crate::config::CharacterSet;
 use rand::Rng;
 
+/// Chance per update that each trail character changes
+const FLICKER_CHANCE: f64 = 0.04;
+
 /// A single column of falling characters
 #[derive(Debug, Clone)]
 pub struct RainColumn {
@@ -39,24 +42,37 @@ impl RainColumn {
         }
     }
 
-    /// Update the column's position
+    /// Update the column's position and characters
     pub fn update(&mut self, char_set: &CharacterSet, rng: &mut impl Rng) {
         if !self.active {
             return;
         }
 
-        // Move the column down
+        // Write a fresh head character for every row the column moves down
+        let rows_crossed = (self.y + self.speed).floor() - self.y.floor();
         self.y += self.speed;
-
-        // Add new characters to the trail
-        if self.characters.len() < self.max_length && rng.gen_bool(0.8) {
-            self.characters.push(char_set.random_character(rng));
+        for _ in 0..rows_crossed as usize {
+            self.advance(char_set, rng);
         }
 
-        // Occasionally change a character in the trail for the "glitch" effect
-        if !self.characters.is_empty() && rng.gen_bool(0.05) {
-            let idx = rng.gen_range(0..self.characters.len());
-            self.characters[idx] = char_set.random_character(rng);
+        self.flicker(char_set, rng);
+    }
+
+    /// Move the head down one row, writing a new character there
+    ///
+    /// The existing characters keep their screen rows, and the oldest one
+    /// drops off once the trail reaches its maximum length.
+    pub fn advance(&mut self, char_set: &CharacterSet, rng: &mut impl Rng) {
+        self.characters.insert(0, char_set.random_character(rng));
+        self.characters.truncate(self.max_length);
+    }
+
+    /// Randomly swap trail characters so the rain keeps shimmering
+    pub fn flicker(&mut self, char_set: &CharacterSet, rng: &mut impl Rng) {
+        for ch in self.characters.iter_mut().skip(1) {
+            if rng.gen_bool(FLICKER_CHANCE) {
+                *ch = char_set.random_character(rng);
+            }
         }
     }
 
@@ -81,7 +97,8 @@ impl RainColumn {
             .iter()
             .enumerate()
             .map(|(i, &ch)| {
-                let y_pos = self.y - i as f32;
+                // Characters sit on whole rows, like a terminal grid
+                let y_pos = self.y.floor() - i as f32;
                 let trail_pos = if self.characters.len() <= 1 {
                     0.0
                 } else {
@@ -197,5 +214,78 @@ mod tests {
             let last_idx = positions.len() - 1;
             assert!(positions[last_idx].2 > 0.9);
         }
+    }
+
+    /// Column with a fixed speed so each update moves exactly one row
+    fn one_row_per_update(rng: &mut impl Rng) -> RainColumn {
+        let mut column = RainColumn::new(0, 20, 1.0, rng);
+        column.y = 0.0;
+        column.speed = 1.0;
+        column
+    }
+
+    #[test]
+    fn test_head_character_changes_every_row() {
+        let mut rng = thread_rng();
+        let mut column = one_row_per_update(&mut rng);
+
+        let mut heads = std::collections::HashSet::new();
+        for _ in 0..40 {
+            column.update(&CharacterSet::Roman, &mut rng);
+            heads.insert(column.characters[0]);
+        }
+
+        // 40 rows drawn from 62 characters should give many distinct heads
+        assert!(heads.len() > 15, "only {} distinct heads", heads.len());
+    }
+
+    #[test]
+    fn test_trail_stays_on_its_rows() {
+        let mut rng = thread_rng();
+        let mut column = one_row_per_update(&mut rng);
+        column.characters = vec!['a', 'b', 'c'];
+
+        column.advance(&CharacterSet::Roman, &mut rng);
+
+        // A new head was written and the old characters kept their rows
+        assert_eq!(column.characters.len(), 4);
+        assert_eq!(&column.characters[1..], &['a', 'b', 'c']);
+    }
+
+    #[test]
+    fn test_trail_is_capped_at_max_length() {
+        let mut rng = thread_rng();
+        let mut column = one_row_per_update(&mut rng);
+        for _ in 0..100 {
+            column.update(&CharacterSet::Roman, &mut rng);
+        }
+        assert_eq!(column.characters.len(), column.max_length);
+    }
+
+    #[test]
+    fn test_trail_positions_are_on_whole_rows() {
+        let mut rng = thread_rng();
+        let mut column = one_row_per_update(&mut rng);
+        column.characters = vec!['a', 'b', 'c'];
+        column.y = 7.6;
+
+        let rows: Vec<f32> = column.get_trail_positions().iter().map(|p| p.1).collect();
+        assert_eq!(rows, vec![7.0, 6.0, 5.0]);
+    }
+
+    #[test]
+    fn test_trail_keeps_flickering() {
+        let mut rng = thread_rng();
+        let mut column = one_row_per_update(&mut rng);
+        column.speed = 0.0;
+        column.characters = vec!['?'; 20];
+
+        for _ in 0..40 {
+            column.flicker(&CharacterSet::Roman, &mut rng);
+        }
+
+        // Over two seconds most of the trail should have changed
+        let changed = column.characters.iter().filter(|&&c| c != '?').count();
+        assert!(changed >= 10, "only {} of 20 changed", changed);
     }
 }

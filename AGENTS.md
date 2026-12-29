@@ -14,6 +14,10 @@ Matrix Rain macOS Screensaver is a high-performance, customizable screensaver wr
 - Default: Japanese characters (Matrix style)
 - Additional languages: Hindi, Tamil, Sinhala, Korean, Malaysian Jawi script
 - Character sets must be configurable at runtime
+- The engine default is Japanese; the screensaver UI defaults to Japanese + Roman
+- FFI character set indices are saved in user preferences: append new sets at the
+  end (see `character_set_from_index` in `src/ffi.rs` and `characterSetNames` in
+  `Preferences.swift`) and never renumber existing ones
 
 ### Color Schemes
 - Default: Matrix green (#00FF00)
@@ -34,6 +38,17 @@ Matrix Rain macOS Screensaver is a high-performance, customizable screensaver wr
 ### Building
 ```bash
 cargo build --release
+```
+
+Build and install the screensaver bundle (architecture follows the host Mac):
+```bash
+./macos-screensaver/build-screensaver.sh
+cp -R macos-screensaver/build/MatrixRainSaver.saver ~/Library/Screen\ Savers/
+```
+
+Preview changes in a window (character set and shading as optional arguments):
+```bash
+./run-demo.sh JapaneseRoman Classic
 ```
 
 ### Testing

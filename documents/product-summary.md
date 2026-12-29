@@ -24,13 +24,23 @@ Matrix Rain macOS Screensaver is a customizable, high-performance screensaver ap
 
 ### Core Features
 
-#### Multiple Language Support (6 Character Sets)
+#### Multiple Language Support (12 Character Sets)
 - Japanese (Katakana) - The classic Matrix aesthetic
 - Hindi (Devanagari)
 - Tamil
 - Sinhala
 - Korean (Hangul)
 - Jawi (Arabic-based Malaysian script)
+- Arabic, Hebrew, Thai
+- Mixed (blend of the scripts above)
+- Roman (Latin letters and digits)
+- Japanese + Roman (screensaver default): 65% Roman letters, 20% Katakana,
+  10% digits, 5% Greek
+
+#### Living Rain
+- Each drop writes a new character on every row it falls
+- Trail characters stay on their rows and keep flickering to new characters
+- Five shading styles in the engine: Classic (default), Punchy, Smooth, Glowing, Moody
 
 #### Extensive Color Customization (11 Color Schemes)
 - Matrix Green (classic)

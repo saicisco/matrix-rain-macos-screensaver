@@ -52,6 +52,18 @@
 - **Visual Style**: Right-to-left orientation with flowing, connected letterforms
 - **Script Features**: Includes diacritical marks and variant forms
 
+#### Roman
+- **Characters**: A–Z, a–z, 0–9 (62 characters)
+- **Visual Style**: Familiar Latin letters for a readable, code-like rain
+
+#### Japanese + Roman (screensaver default)
+- **Mix**: 65% Roman letters, 20% Japanese Katakana, 10% digits (0–9), 5% Greek letters
+- **Implementation**: Built as a weighted pool of 1000 characters, so a random
+  pick follows the percentages above
+- **Visual Style**: Mostly readable letters with Katakana and Greek accents
+
+Arabic, Hebrew, Thai and Mixed sets are also available.
+
 ### Color Scheme Details
 
 Each color scheme provides three tiers of brightness for trail fade effect:
@@ -72,8 +84,24 @@ Each color scheme provides three tiers of brightness for trail fade effect:
 
 **Alpha Blending**: Each character in the trail uses alpha transparency:
 - Head of trail: 0.0-0.2 position → Primary color, 90-100% opacity
+  (the head uses the scheme's primary color, not white)
 - Middle of trail: 0.2-0.6 position → Secondary color, 40-70% opacity
 - Tail of trail: 0.6-1.0 position → Tertiary color, 0-40% opacity
+
+### Shading Styles
+
+`ScreenSaverConfig::shading` selects how the trail fades. Older saved configs
+without the field load as Classic. The screensaver currently always uses Classic;
+the test window accepts the style as its second argument
+(`./run-demo.sh JapaneseRoman Glowing`).
+
+| Style | Fade | Background layer |
+|-------|------|------------------|
+| Classic (default) | Primary → secondary → tertiary, linear alpha | 30% |
+| Punchy | Short bright head, fast cubic fade | 20% |
+| Smooth | Continuous color gradient, classic brightness | 30% |
+| Glowing | Gradient that stays bright longer | 45% |
+| Moody | Dim, low-contrast secondary → tertiary | 15% |
 
 ### Speed Settings
 
@@ -175,9 +203,10 @@ Configuration is saved/loaded using JSON format:
   - Maximum trail length (50-100% of configured maximum)
 
 **Character Cycling**:
-- 80% chance to add new character each update
-- 5% chance to randomly change a character ("glitch" effect)
-- Characters automatically removed when off-screen
+- Each time the head crosses into a new row, a fresh random character is written there
+- Older characters keep their screen row; the oldest drops off at the maximum trail length
+- Every trail character (except the head) has a 4% chance per update to change ("flicker")
+- Characters are drawn on whole rows, so the rain moves one grid row at a time
 
 **Column Activation**:
 - 10% chance to restart when off-screen

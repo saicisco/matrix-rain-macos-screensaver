@@ -10,6 +10,7 @@ import Foundation
 import AppKit
 import SwiftUI
 
+@objc(MatrixRainView)
 class MatrixRainView: ScreenSaverView {
     private var matrixEngine: OpaquePointer?
     private var preferences: Preferences
@@ -48,6 +49,11 @@ class MatrixRainView: ScreenSaverView {
             preferences.colorScheme,
             preferences.speed
         )
+    }
+
+    // The Rust engine's y grows downward, so draw with a top-left origin
+    override var isFlipped: Bool {
+        return true
     }
 
     // MARK: - Animation
@@ -126,18 +132,23 @@ class MatrixRainView: ScreenSaverView {
     }
 
     override var configureSheet: NSWindow? {
-        let configView = ConfigurationView(preferences: preferences) { [weak self] in
-            self?.updateConfiguration()
-        }
-
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 350),
-            styleMask: [.titled, .closable],
+            contentRect: NSRect(origin: .zero, size: ConfigurationView.size),
+            styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
+        let configView = ConfigurationView(preferences: preferences) { [weak self, weak window] in
+            self?.updateConfiguration()
+            if let window = window {
+                window.sheetParent?.endSheet(window)
+            }
+        }
+
+        let hostingView = NSHostingView(rootView: configView)
         window.title = "Matrix Rain Configuration"
-        window.contentView = NSHostingView(rootView: configView)
+        window.contentView = hostingView
+        window.setContentSize(ConfigurationView.size)
         return window
     }
 

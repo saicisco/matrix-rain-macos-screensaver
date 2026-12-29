@@ -10,7 +10,7 @@ pub mod rendering;
 #[cfg(feature = "ffi")]
 pub mod ffi;
 
-pub use config::{CharacterSet, ColorScheme, RainSpeed, ScreenSaverConfig};
+pub use config::{CharacterSet, ColorScheme, RainSpeed, ScreenSaverConfig, Shading};
 pub use engine::{MatrixRain, RainColumn};
 pub use rendering::{Color, Renderer};
 

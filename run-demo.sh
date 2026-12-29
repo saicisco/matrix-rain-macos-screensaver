@@ -13,4 +13,4 @@ echo "Starting Matrix Rain test window..."
 echo "Press Cmd+Q or close the window to exit"
 echo ""
 
-./target/release/matrix-rain-test
+./target/release/matrix-rain-test "$@"

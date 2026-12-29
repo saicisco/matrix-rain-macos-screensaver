@@ -5,8 +5,7 @@
 
 use cocoa::appkit::{
     NSApp, NSApplication, NSApplicationActivationOptions, NSApplicationActivationPolicyRegular,
-    NSBackingStoreBuffered, NSMenu, NSMenuItem, NSRunningApplication, NSWindow,
-    NSWindowStyleMask,
+    NSBackingStoreBuffered, NSMenu, NSMenuItem, NSRunningApplication, NSWindow, NSWindowStyleMask,
 };
 use cocoa::base::{id, nil, selector, NO, YES};
 use cocoa::foundation::{NSAutoreleasePool, NSPoint, NSRect, NSSize, NSString};
@@ -26,14 +25,15 @@ struct MatrixState {
 }
 
 impl MatrixState {
-    fn new(width: u32, height: u32) -> Self {
-        let config = ScreenSaverConfig::new(
-            CharacterSet::Japanese,
+    fn new(width: u32, height: u32, character_set: CharacterSet, shading: Shading) -> Self {
+        let mut config = ScreenSaverConfig::new(
+            character_set,
             ColorScheme::MatrixGreen,
             RainSpeed::Medium,
             width,
             height,
         );
+        config.shading = shading;
         let engine = MatrixRain::new(config);
         let update_interval = Duration::from_millis(RainSpeed::Medium.update_interval_ms());
 
@@ -92,7 +92,8 @@ fn create_matrix_view_class() -> *const Class {
 
             // Create font
             let font_size: CGFloat = 16.0;
-            let font: id = msg_send![class!(NSFont), monospacedSystemFontOfSize:font_size weight:0.0];
+            let font: id =
+                msg_send![class!(NSFont), monospacedSystemFontOfSize:font_size weight:0.0];
 
             // Draw each character with simple color set
             for render_char in chars.iter() {
@@ -106,20 +107,21 @@ fn create_matrix_view_class() -> *const Class {
                     colorWithRed: render_char.color.r as CGFloat / 255.0
                     green: render_char.color.g as CGFloat / 255.0
                     blue: render_char.color.b as CGFloat / 255.0
-                    alpha: render_char.color.a as CGFloat / 255.0
+                    alpha: render_char.color.a as CGFloat
                 ];
-
-                // Set the color as current
-                let _: () = msg_send![color, set];
 
                 // Draw the string at position with font
                 let point = NSPoint::new(render_char.x as f64, render_char.y as f64);
 
-                // Create attributed string with font
+                // Create attributed string with font and foreground color
                 let attr_string: id = msg_send![class!(NSAttributedString), alloc];
                 let font_attr_name = NSString::alloc(nil).init_str("NSFont");
-                let attrs: id = msg_send![class!(NSDictionary), dictionaryWithObject:font forKey:font_attr_name];
-                let attr_string: id = msg_send![attr_string, initWithString:ns_string attributes:attrs];
+                let color_attr_name = NSString::alloc(nil).init_str("NSColor");
+                let attrs: id = msg_send![class!(NSMutableDictionary), dictionary];
+                let _: () = msg_send![attrs, setObject:font forKey:font_attr_name];
+                let _: () = msg_send![attrs, setObject:color forKey:color_attr_name];
+                let attr_string: id =
+                    msg_send![attr_string, initWithString:ns_string attributes:attrs];
 
                 let _: () = msg_send![attr_string, drawAtPoint:point];
 
@@ -127,6 +129,7 @@ fn create_matrix_view_class() -> *const Class {
                 let _: () = msg_send![ns_string, release];
                 let _: () = msg_send![attr_string, release];
                 let _: () = msg_send![font_attr_name, release];
+                let _: () = msg_send![color_attr_name, release];
             }
         }
     }
@@ -144,10 +147,34 @@ fn create_matrix_view_class() -> *const Class {
     }
 
     unsafe {
-        decl.add_method(sel!(isOpaque), is_opaque as extern "C" fn(&Object, Sel) -> objc::runtime::BOOL);
+        decl.add_method(
+            sel!(isOpaque),
+            is_opaque as extern "C" fn(&Object, Sel) -> objc::runtime::BOOL,
+        );
+    }
+
+    // Override isFlipped (engine y grows downward, matching a top-left origin)
+    extern "C" fn is_flipped(_this: &Object, _cmd: Sel) -> objc::runtime::BOOL {
+        YES
+    }
+
+    unsafe {
+        decl.add_method(
+            sel!(isFlipped),
+            is_flipped as extern "C" fn(&Object, Sel) -> objc::runtime::BOOL,
+        );
     }
 
     decl.register()
+}
+
+/// Setting named by the command-line argument at `index` (e.g. `Roman` or
+/// `Punchy`), or the setting's default when absent or unknown
+fn setting_from_arg<T: serde::de::DeserializeOwned + Default>(index: usize) -> T {
+    std::env::args()
+        .nth(index)
+        .and_then(|name| serde_json::from_value(serde_json::Value::String(name)).ok())
+        .unwrap_or_default()
 }
 
 fn main() {
@@ -209,6 +236,8 @@ fn main() {
         let state = Arc::new(Mutex::new(MatrixState::new(
             window_width as u32,
             window_height as u32,
+            setting_from_arg(1),
+            setting_from_arg(2),
         )));
         let state_ptr = Box::into_raw(Box::new(state)) as *mut std::ffi::c_void;
         (*view).set_ivar("_matrixState", state_ptr);
@@ -231,7 +260,9 @@ fn main() {
 
         // Activate app
         let current_app = NSRunningApplication::currentApplication(nil);
-        current_app.activateWithOptions_(NSApplicationActivationOptions::NSApplicationActivateIgnoringOtherApps);
+        current_app.activateWithOptions_(
+            NSApplicationActivationOptions::NSApplicationActivateIgnoringOtherApps,
+        );
 
         // Run the application
         app.run();

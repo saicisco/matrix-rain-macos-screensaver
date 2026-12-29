@@ -7,7 +7,7 @@ mod colors;
 mod speed;
 
 pub use character_sets::CharacterSet;
-pub use colors::ColorScheme;
+pub use colors::{ColorScheme, Shading};
 pub use speed::RainSpeed;
 
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,9 @@ pub struct ScreenSaverConfig {
     pub screen_height: u32,
     /// Enable background rain layer for depth effect
     pub enable_background_layer: bool,
+    /// How brightness falls off along each trail (absent in older saved configs)
+    #[serde(default)]
+    pub shading: Shading,
 }
 
 impl Default for ScreenSaverConfig {
@@ -38,6 +41,7 @@ impl Default for ScreenSaverConfig {
             screen_width: 1920,
             screen_height: 1080,
             enable_background_layer: true,
+            shading: Shading::default(),
         }
     }
 }
@@ -58,6 +62,7 @@ impl ScreenSaverConfig {
             screen_width,
             screen_height,
             enable_background_layer: true,
+            shading: Shading::default(),
         }
     }
 
@@ -77,6 +82,7 @@ impl ScreenSaverConfig {
             screen_width,
             screen_height,
             enable_background_layer,
+            shading: Shading::default(),
         }
     }
 
@@ -94,6 +100,19 @@ impl ScreenSaverConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_shading_defaults_to_classic() {
+        assert_eq!(ScreenSaverConfig::default().shading, Shading::Classic);
+    }
+
+    #[test]
+    fn test_config_without_shading_still_loads() {
+        let json = r#"{"character_set":"Korean","color_scheme":"Purple","speed":"Fast",
+            "screen_width":1920,"screen_height":1080,"enable_background_layer":true}"#;
+        let config = ScreenSaverConfig::from_json(json).unwrap();
+        assert_eq!(config.shading, Shading::Classic);
+    }
 
     #[test]
     fn test_default_config() {

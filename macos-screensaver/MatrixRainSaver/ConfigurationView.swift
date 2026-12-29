@@ -11,6 +11,9 @@ struct ConfigurationView: View {
     @ObservedObject var preferences: Preferences
     var onSave: () -> Void
 
+    /// Size of the settings sheet, roomy enough for every control
+    static let size = CGSize(width: 520, height: 360)
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text("Matrix Rain Configuration")
@@ -23,7 +26,8 @@ struct ConfigurationView: View {
                         Text(Preferences.characterSetNames[index]).tag(UInt8(index))
                     }
                 }
-                .pickerStyle(.radioGroup)
+                .pickerStyle(.menu)
+                .labelsHidden()
             }
 
             GroupBox(label: Text("Color Scheme")) {
@@ -33,6 +37,7 @@ struct ConfigurationView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .labelsHidden()
             }
 
             GroupBox(label: Text("Speed")) {
@@ -42,6 +47,7 @@ struct ConfigurationView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .labelsHidden()
             }
 
             Spacer()
@@ -54,8 +60,8 @@ struct ConfigurationView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding()
-        .frame(width: 400, height: 350)
+        .padding(24)
+        .frame(width: ConfigurationView.size.width, height: ConfigurationView.size.height, alignment: .top)
     }
 }
 

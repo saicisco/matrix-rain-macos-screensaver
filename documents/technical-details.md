@@ -205,14 +205,16 @@ pub trait Renderer {
 ```
 Trail (oldest to newest):
 
-characters[n-1] ─┐
-characters[n-2]  │ Tail (tertiary color, high alpha)
+characters[n-1] ─┐  row floor(y) - (n-1)
+characters[n-2]  │ Tail (tertiary color, low alpha)
 characters[n-3]  │
       ...        │ Middle (secondary color, medium alpha)
 characters[2]    │
 characters[1]    │
-characters[0] ───┘ Head (primary color, low alpha)
-                   ^ Current y position
+characters[0] ───┘ Head (primary color, full alpha), row floor(y)
+
+When the head crosses into a new row, a new character is inserted at index 0,
+so every existing character keeps its screen row.
 ```
 
 ### Memory Layout
@@ -240,17 +242,17 @@ characters[0] ───┘ Head (primary color, low alpha)
 
 ```rust
 fn update_column(column: &mut RainColumn, char_set: CharacterSet) {
-    // 1. Move column down
+    // 1. Move column down, writing a fresh head for each row crossed
+    let rows_crossed = (column.y + column.speed).floor() - column.y.floor();
     column.y += column.speed;
-
-    // 2. Add new character (80% probability)
-    if column.characters.len() < column.max_length && random() < 0.8 {
-        column.characters.push(char_set.random_character());
+    for _ in 0..rows_crossed {
+        column.characters.insert(0, char_set.random_character());
+        column.characters.truncate(column.max_length);
     }
 
-    // 3. Glitch effect (5% probability per character)
-    for char in &mut column.characters {
-        if random() < 0.05 {
+    // 2. Flicker (4% probability per trail character, head excluded)
+    for char in column.characters.iter_mut().skip(1) {
+        if random() < 0.04 {
             *char = char_set.random_character();
         }
     }
@@ -285,7 +287,8 @@ fn render(matrix: &MatrixRain, renderer: &mut Renderer) {
         for (char, y_pos, trail_pos) in column.trail_positions() {
             if y_pos < 0.0 || y_pos > screen_height { continue; }
 
-            let color = color_scheme.get_with_alpha(trail_pos);
+            // y_pos = floor(column.y) - index, so characters sit on whole rows
+            let color = color_scheme.shade(trail_pos, config.shading);
             render_chars.push(RenderChar { char, x, y, color, ... });
         }
     }

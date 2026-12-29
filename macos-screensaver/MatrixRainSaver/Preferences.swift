@@ -36,14 +36,16 @@ class Preferences: ObservableObject {
 
     init() {
         // Load saved preferences or use defaults
-        self.characterSet = UInt8(defaults.integer(forKey: Keys.characterSet))
+        // Default to Japanese + Roman (11) when nothing has been saved yet
+        let savedCharacterSet = defaults.object(forKey: Keys.characterSet) as? Int
+        self.characterSet = UInt8(savedCharacterSet ?? 11)
         self.colorScheme = UInt8(defaults.integer(forKey: Keys.colorScheme))
 
         let savedSpeed = defaults.integer(forKey: Keys.speed)
         self.speed = savedSpeed == 0 ? 2 : UInt8(savedSpeed) // Default to Medium (2)
     }
 
-    // Character set names for UI
+    // Character set names for UI, in the same order as the FFI indices
     static let characterSetNames = [
         "Japanese",
         "Hindi",
@@ -51,7 +53,12 @@ class Preferences: ObservableObject {
         "Sinhala",
         "Korean",
         "Jawi",
-        "Mixed"
+        "Arabic",
+        "Hebrew",
+        "Thai",
+        "Mixed",
+        "Roman",
+        "Japanese + Roman"
     ]
 
     // Color scheme names for UI

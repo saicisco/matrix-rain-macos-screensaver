@@ -32,13 +32,25 @@ mkdir -p "$MACOS_OUT_DIR"
 mkdir -p "$RESOURCES_DIR"
 mkdir -p "$FRAMEWORKS_OUT_DIR"
 
-# Copy Info.plist
+# Copy Info.plist, filling in the Xcode build variables
 echo "Copying Info.plist..."
-cp "$SAVER_DIR/Info.plist" "$CONTENTS_DIR/"
+sed -e 's/$(EXECUTABLE_NAME)/MatrixRainSaver/' \
+    -e 's/$(PRODUCT_BUNDLE_IDENTIFIER)/com.matrixrain.MatrixRainSaver/' \
+    -e 's/$(PRODUCT_NAME)/MatrixRainSaver/' \
+    "$SAVER_DIR/Info.plist" > "$CONTENTS_DIR/Info.plist"
+
+# Build the Rust library for this Mac unless a prebuilt one is provided
+if [ ! -f "$FRAMEWORKS_DIR/libmatrix_rain_core.dylib" ]; then
+    echo "Building Rust library..."
+    (cd "$PROJECT_ROOT" && cargo build --release --features ffi --lib)
+    RUST_DYLIB="$PROJECT_ROOT/target/release/libmatrix_rain_core.dylib"
+else
+    RUST_DYLIB="$FRAMEWORKS_DIR/libmatrix_rain_core.dylib"
+fi
 
 # Copy Rust library
 echo "Copying Rust library..."
-cp "$FRAMEWORKS_DIR/libmatrix_rain_core.dylib" "$FRAMEWORKS_OUT_DIR/"
+cp "$RUST_DYLIB" "$FRAMEWORKS_OUT_DIR/"
 
 # Update library install name
 echo "Updating library install name..."
@@ -47,8 +59,8 @@ install_name_tool -id "@rpath/libmatrix_rain_core.dylib" "$FRAMEWORKS_OUT_DIR/li
 # Compile Swift files
 echo "Compiling Swift files..."
 swiftc \
-    -target x86_64-apple-macos11.0 \
-    -emit-executable \
+    -target "${TARGET_ARCH:-$(uname -m)}-apple-macos11.0" \
+    -emit-library \
     -o "$MACOS_OUT_DIR/MatrixRainSaver" \
     -module-name MatrixRainSaver \
     -import-objc-header "$SAVER_DIR/BridgingHeader.h" \
@@ -61,6 +73,11 @@ swiftc \
     "$SAVER_DIR/Preferences.swift" \
     "$SAVER_DIR/ConfigurationView.swift" \
     "$SAVER_DIR/MatrixRainView.swift"
+
+# Re-sign after install_name_tool invalidated the library signature
+echo "Signing bundle..."
+codesign --force --sign - "$FRAMEWORKS_OUT_DIR/libmatrix_rain_core.dylib"
+codesign --force --sign - "$BUNDLE_DIR"
 
 echo "Build complete! Screensaver bundle created at:"
 echo "$BUNDLE_DIR"

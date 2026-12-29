@@ -26,6 +26,10 @@ pub enum CharacterSet {
     Thai,
     /// Mixed character set (40% Japanese, 60% from other sets)
     Mixed,
+    /// Roman (Latin) alphabet: A-Z, a-z and digits 0-9
+    Roman,
+    /// 65% Roman letters, 20% Japanese Katakana, 10% digits, 5% Greek
+    JapaneseRoman,
 }
 
 impl CharacterSet {
@@ -119,6 +123,23 @@ impl CharacterSet {
                 // Thai script (U+0E00 to U+0E7F)
                 (0x0E00..=0x0E7F).filter_map(std::char::from_u32).collect()
             }
+            CharacterSet::Roman => ('A'..='Z').chain('a'..='z').chain('0'..='9').collect(),
+            CharacterSet::JapaneseRoman => {
+                let katakana: Vec<char> = CharacterSet::Japanese
+                    .get_characters()
+                    .into_iter()
+                    .filter(|c| matches!(*c as u32, 0x30A0..=0x30FF | 0xFF65..=0xFF9F))
+                    .collect();
+                let letters: Vec<char> = ('A'..='Z').chain('a'..='z').collect();
+                let digits: Vec<char> = ('0'..='9').collect();
+                // Greek capitals and small letters (U+03A2 is unassigned)
+                let greek: Vec<char> = (0x0391..=0x03A9)
+                    .chain(0x03B1..=0x03C9)
+                    .filter(|&c| c != 0x03A2)
+                    .filter_map(std::char::from_u32)
+                    .collect();
+                weighted_blend(&[(letters, 65), (katakana, 20), (greek, 5), (digits, 10)])
+            }
             CharacterSet::Mixed => {
                 // Mixed set: 40% Japanese, 60% distributed across 8 other sets (7.5% each)
                 let mut mixed_chars = Vec::new();
@@ -180,6 +201,19 @@ impl CharacterSet {
     }
 }
 
+/// Combine character lists so each is picked with the given percentage
+///
+/// Characters are drawn uniformly from the result, so each list is cycled
+/// to fill its share of a fixed-size pool.
+fn weighted_blend(parts: &[(Vec<char>, usize)]) -> Vec<char> {
+    const POOL_SIZE: usize = 1000;
+    let mut chars = Vec::with_capacity(POOL_SIZE);
+    for (part, percent) in parts.iter().filter(|(p, _)| !p.is_empty()) {
+        chars.extend(part.iter().cycle().take(POOL_SIZE * percent / 100));
+    }
+    chars
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +239,8 @@ mod tests {
             CharacterSet::Hebrew,
             CharacterSet::Thai,
             CharacterSet::Mixed,
+            CharacterSet::Roman,
+            CharacterSet::JapaneseRoman,
         ];
 
         for set in sets {
@@ -215,6 +251,58 @@ mod tests {
                 set
             );
         }
+    }
+
+    #[test]
+    fn test_roman_characters() {
+        let chars = CharacterSet::Roman.get_characters();
+        assert_eq!(chars.len(), 62);
+        for expected in ['A', 'Z', 'a', 'z', '0', '9'] {
+            assert!(chars.contains(&expected), "missing {}", expected);
+        }
+        assert!(chars.iter().all(|c| c.is_ascii_alphanumeric()));
+    }
+
+    #[test]
+    fn test_roman_serializes_by_name() {
+        let json = serde_json::to_string(&CharacterSet::Roman).unwrap();
+        assert_eq!(json, "\"Roman\"");
+    }
+
+    #[test]
+    fn test_japanese_roman_proportions() {
+        let chars = CharacterSet::JapaneseRoman.get_characters();
+        let total = chars.len() as f32;
+        let share =
+            |pred: fn(&char) -> bool| chars.iter().filter(|c| pred(c)).count() as f32 / total;
+
+        let latin = share(|c| c.is_ascii_alphabetic());
+        let digits = share(|c| c.is_ascii_digit());
+        let katakana = share(|c| matches!(*c as u32, 0x30A0..=0x30FF | 0xFF65..=0xFF9F));
+        let greek = share(|c| matches!(*c as u32, 0x0391..=0x03A9 | 0x03B1..=0x03C9));
+
+        assert!((latin - 0.65).abs() <= 0.02, "Roman letters {:.2}", latin);
+        assert!((katakana - 0.2).abs() <= 0.02, "Japanese {:.2}", katakana);
+        assert!((greek - 0.05).abs() <= 0.02, "Greek {:.2}", greek);
+        assert!((digits - 0.1).abs() <= 0.02, "digits {:.2}", digits);
+        assert!(
+            (latin + digits + katakana + greek - 1.0).abs() < 1e-6,
+            "unexpected characters"
+        );
+    }
+
+    #[test]
+    fn test_japanese_roman_covers_each_alphabet() {
+        let chars = CharacterSet::JapaneseRoman.get_characters();
+        for expected in ['A', 'Z', 'a', 'z', '0', '9', 'ア', 'ﾊ', 'Ω', 'λ'] {
+            assert!(chars.contains(&expected), "missing {}", expected);
+        }
+    }
+
+    #[test]
+    fn test_japanese_roman_serializes_by_name() {
+        let json = serde_json::to_string(&CharacterSet::JapaneseRoman).unwrap();
+        assert_eq!(json, "\"JapaneseRoman\"");
     }
 
     #[test]

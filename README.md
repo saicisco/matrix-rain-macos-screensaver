@@ -9,25 +9,35 @@ A customizable Matrix-style digital rain screensaver for macOS, written in Rust.
 ## Features
 
 ### ✨ Authentic Matrix Visual Effects
-- **Bright White Leading Characters**: Classic Matrix effect with white "leaders"
-- **Smooth Color Fade**: 4-stage progression (white → bright → medium → dark)
+- **Living Characters**: Each drop writes a fresh character on every row it falls,
+  and the trail behind it keeps flickering to new characters
+- **Grid-Aligned Rain**: Characters sit on whole rows, like a terminal display
+- **Smooth Color Fade**: The head starts in the scheme's brightest color and fades
+  through medium to dark
+- **Dense Rain**: Longer trails and a fuller background layer
 - **Dual-Layer Depth**: Subtle background rain for atmospheric depth
   - Background layer at 30% opacity
   - Slower speed (60% of foreground)
-  - Sparser coverage (every 3rd column)
+  - Every 2nd column
   - Creates natural depth perception
-- **Dynamic Effects**: Character glitching, variable speeds, smooth trails
+- **Shading Styles** (engine and test window): Classic (default), Punchy, Smooth,
+  Glowing and Moody contrast curves
+- **Dynamic Effects**: Character flicker, variable speeds
 - **Screen Resize Support**: Automatic adaptation to window/terminal size changes
 
 ### 🌐 Multiple Language Support
-Choose from seven different character sets:
+Choose from twelve character sets:
 - **Japanese** (Katakana) - The classic Matrix look
 - **Hindi** (Devanagari script)
 - **Tamil** script
 - **Sinhala** script
 - **Korean** (Hangul)
 - **Jawi** (Arabic-based Malaysian script)
+- **Arabic**, **Hebrew** and **Thai**
 - **Mixed** - Eclectic blend (50% Japanese, 10% each other script)
+- **Roman** - Latin letters A–Z, a–z and digits 0–9
+- **Japanese + Roman** (screensaver default) - 65% Roman letters, 20% Japanese
+  Katakana, 10% digits and 5% Greek letters
 
 ### 🎨 Customizable Color Schemes
 Select from 11 beautiful color options:
@@ -189,18 +199,17 @@ matrix.render(&mut your_renderer);
 
 #### Building the Screensaver
 
-The macOS screensaver implementation is complete and ready to build:
+The build script compiles the Rust FFI library for your Mac's architecture
+(Apple Silicon or Intel), builds the Swift bundle, fills in `Info.plist` and
+ad-hoc signs the result:
 
 ```bash
-# Build the Rust FFI library
-cargo build --release --features ffi
-
-# Build the screensaver bundle
-cd macos-screensaver
-./build-screensaver.sh
+./macos-screensaver/build-screensaver.sh
 ```
 
-This creates `macos-screensaver/build/MatrixRainSaver.saver`.
+This creates `macos-screensaver/build/MatrixRainSaver.saver`. Set `TARGET_ARCH`
+(`arm64` or `x86_64`) to build for a different architecture, or place a prebuilt
+`libmatrix_rain_core.dylib` in `macos-screensaver/Frameworks/` to use it instead.
 
 #### Installation
 
@@ -226,9 +235,10 @@ sudo cp -r MatrixRain.saver /Library/Screen\ Savers/
 2. Navigate to:
    - **macOS 13+**: Desktop & Screen Saver → Screen Saver
    - **macOS 12 and earlier**: Desktop & Screen Saver
-3. Select "Matrix Rain" from the screensaver list
-4. Click "Screen Saver Options" to customize:
-   - Character set (Japanese, Hindi, Tamil, Sinhala, Korean, Jawi)
+3. Select "MatrixRainSaver" from the **Other** section of the list
+   (if macOS blocks it, click **Open Anyway** in Privacy & Security)
+4. Click "Options…" to customize:
+   - Character set (12 options, default Japanese + Roman)
    - Color scheme (11 options)
    - Animation speed (5 levels)
 
@@ -397,11 +407,12 @@ For detailed technical information, see [documents/technical-details.md](documen
 
 ### Completed ✅
 - [x] Core rain engine with authentic Matrix visuals
-- [x] **Bright white leading character effect** (classic Matrix look)
-- [x] **Smooth color fade progression** (white → bright → medium → dark)
+- [x] **Changing characters**: fresh head character every row, flickering trails
+- [x] **Smooth color fade progression** (bright → medium → dark)
+- [x] **Shading styles** (Classic, Punchy, Smooth, Glowing, Moody)
 - [x] **Dual-layer background rain** for depth effect (30% opacity, slower speed)
 - [x] **Full screen resize support** (CLI, engine, FFI, screensaver)
-- [x] Multiple character set support (7 sets: 6 languages + mixed)
+- [x] Multiple character set support (12 sets, including Roman and Japanese + Roman)
 - [x] Color customization (11 color schemes)
 - [x] Speed settings (5 levels)
 - [x] Terminal CLI application with resize support
@@ -423,7 +434,7 @@ For detailed technical information, see [documents/technical-details.md](documen
 ### Future Enhancements 🔮
 - [ ] Installer package (.pkg) with code signing
 - [ ] Universal binary (Intel + Apple Silicon)
-- [ ] Additional character sets (Arabic, Hebrew, Thai, etc.)
+- [ ] Shading style option in the screensaver settings
 - [ ] Custom character set support (user-defined)
 - [ ] Per-monitor configuration
 - [ ] Metal GPU acceleration for 4K+ displays

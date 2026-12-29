@@ -6,6 +6,12 @@ use rand::{rngs::StdRng, Rng, SeedableRng};
 
 use super::RainColumn;
 
+/// Trails are this much longer than the speed setting's base length
+const TRAIL_LENGTH_SCALE: f32 = 1.6;
+/// Every Nth column also carries a dim background drop
+const BACKGROUND_COLUMN_STEP: usize = 2;
+/// Background drops fall at this fraction of the foreground speed
+const BACKGROUND_SPEED_FACTOR: f32 = 0.6;
 /// The main Matrix Rain engine
 pub struct MatrixRain {
     /// Configuration
@@ -34,32 +40,7 @@ impl MatrixRain {
         let char_width = font_size * 0.6; // Monospace font ratio
         let char_height = font_size * 1.2; // Include line spacing
 
-        // Calculate number of columns
-        let num_columns = (config.screen_width as f32 / char_width).ceil() as usize;
-
-        // Create foreground columns with staggered start times
-        let max_length = config.speed.max_trail_length();
-        let base_speed = config.speed.speed_multiplier();
-
-        let mut columns = Vec::with_capacity(num_columns);
-        for x in 0..num_columns {
-            let column = RainColumn::new(x, max_length, base_speed, &mut rng);
-            columns.push(column);
-        }
-
-        // Create background columns (more sparse, slower, dimmer)
-        let mut background_columns = Vec::new();
-        if config.enable_background_layer {
-            // Use every 3rd column for background (sparser)
-            for x in (0..num_columns).step_by(3) {
-                // Background rain is slower (60% of normal speed)
-                let bg_speed = base_speed * 0.6;
-                // Shorter trails for background
-                let bg_max_length = max_length / 2;
-                let column = RainColumn::new(x, bg_max_length, bg_speed, &mut rng);
-                background_columns.push(column);
-            }
-        }
+        let (columns, background_columns) = build_columns(&config, char_width, &mut rng);
 
         Self {
             config,
@@ -125,85 +106,8 @@ impl MatrixRain {
 
     /// Render the current state
     pub fn render(&self, renderer: &mut impl Renderer) {
-        // Clear screen with black
         renderer.clear(Color::BLACK);
-
-        // Collect all characters to render
-        let mut render_chars = Vec::new();
-
-        // Render background layer first (if enabled)
-        if self.config.enable_background_layer {
-            for column in &self.background_columns {
-                if !column.active {
-                    continue;
-                }
-
-                let x_pixel = column.x as f32 * self.char_width;
-
-                for (ch, y_pos, trail_pos) in column.get_trail_positions() {
-                    if y_pos < 0.0 {
-                        continue;
-                    }
-
-                    let y_pixel = y_pos * self.char_height;
-
-                    if y_pixel > self.config.screen_height as f32 {
-                        continue;
-                    }
-
-                    // Background characters are much dimmer (30% opacity, no white leader)
-                    let rgba = self.config.color_scheme.get_color_with_alpha(trail_pos);
-                    let mut color = Color::from_rgba_tuple(rgba);
-                    color.a *= 0.3; // Reduce alpha to 30% for subtle background effect
-
-                    render_chars.push(RenderChar {
-                        character: ch,
-                        x: x_pixel,
-                        y: y_pixel,
-                        color,
-                        font_size: self.font_size * 0.9, // Slightly smaller font for depth
-                    });
-                }
-            }
-        }
-
-        // Render foreground layer (main rain)
-        for column in &self.columns {
-            if !column.active {
-                continue;
-            }
-
-            let x_pixel = column.x as f32 * self.char_width;
-
-            for (ch, y_pos, trail_pos) in column.get_trail_positions() {
-                // Skip characters above screen
-                if y_pos < 0.0 {
-                    continue;
-                }
-
-                let y_pixel = y_pos * self.char_height;
-
-                // Skip characters below screen
-                if y_pixel > self.config.screen_height as f32 {
-                    continue;
-                }
-
-                // Get color based on position in trail
-                let rgba = self.config.color_scheme.get_color_with_alpha(trail_pos);
-                let color = Color::from_rgba_tuple(rgba);
-
-                render_chars.push(RenderChar {
-                    character: ch,
-                    x: x_pixel,
-                    y: y_pixel,
-                    color,
-                    font_size: self.font_size,
-                });
-            }
-        }
-
-        // Render all characters
-        renderer.draw_chars(&render_chars);
+        renderer.draw_chars(&self.get_render_data());
         renderer.present();
     }
 
@@ -224,29 +128,12 @@ impl MatrixRain {
         self.config = config;
 
         if dimensions_changed {
-            // Recalculate foreground columns
-            let num_columns = (self.config.screen_width as f32 / self.char_width).ceil() as usize;
-            let max_length = self.config.speed.max_trail_length();
-            let base_speed = self.config.speed.speed_multiplier();
-
-            self.columns.clear();
-            for x in 0..num_columns {
-                let column = RainColumn::new(x, max_length, base_speed, &mut self.rng);
-                self.columns.push(column);
-            }
-
-            // Recalculate background columns
-            self.background_columns.clear();
-            if self.config.enable_background_layer {
-                for x in (0..num_columns).step_by(3) {
-                    let bg_speed = base_speed * 0.6;
-                    let bg_max_length = max_length / 2;
-                    let column = RainColumn::new(x, bg_max_length, bg_speed, &mut self.rng);
-                    self.background_columns.push(column);
-                }
-            }
+            let (columns, background_columns) =
+                build_columns(&self.config, self.char_width, &mut self.rng);
+            self.columns = columns;
+            self.background_columns = background_columns;
         } else if speed_changed {
-            let max_length = self.config.speed.max_trail_length();
+            let max_length = scaled_trail_length(&self.config);
             let base_speed = self.config.speed.speed_multiplier();
 
             // Update foreground column speeds
@@ -257,7 +144,7 @@ impl MatrixRain {
 
             // Update background column speeds
             for column in &mut self.background_columns {
-                column.speed = base_speed * 0.6 * self.rng.gen_range(0.7..=1.3);
+                column.speed = base_speed * BACKGROUND_SPEED_FACTOR * self.rng.gen_range(0.7..=1.3);
                 column.max_length = self.rng.gen_range(max_length / 4..=max_length / 2);
             }
         }
@@ -277,79 +164,96 @@ impl MatrixRain {
     pub fn get_render_data(&self) -> Vec<RenderChar> {
         let mut render_chars = Vec::new();
 
-        // Add background layer first (if enabled)
         if self.config.enable_background_layer {
             for column in &self.background_columns {
-                if !column.active {
-                    continue;
-                }
-
-                let x_pixel = column.x as f32 * self.char_width;
-
-                for (ch, y_pos, trail_pos) in column.get_trail_positions() {
-                    if y_pos < 0.0 {
-                        continue;
-                    }
-
-                    let y_pixel = y_pos * self.char_height;
-
-                    if y_pixel > self.config.screen_height as f32 {
-                        continue;
-                    }
-
-                    // Background characters are much dimmer
-                    let rgba = self.config.color_scheme.get_color_with_alpha(trail_pos);
-                    let mut color = Color::from_rgba_tuple(rgba);
-                    color.a *= 0.3; // 30% opacity for subtle effect
-
-                    render_chars.push(RenderChar {
-                        character: ch,
-                        x: x_pixel,
-                        y: y_pixel,
-                        color,
-                        font_size: self.font_size * 0.9,
-                    });
-                }
+                // Background characters are much dimmer and slightly smaller
+                self.push_column(
+                    column,
+                    self.config.shading.background_alpha(),
+                    0.9,
+                    &mut render_chars,
+                );
             }
         }
 
-        // Add foreground layer
         for column in &self.columns {
-            if !column.active {
-                continue;
-            }
-
-            let x_pixel = column.x as f32 * self.char_width;
-
-            for (ch, y_pos, trail_pos) in column.get_trail_positions() {
-                // Skip characters above screen
-                if y_pos < 0.0 {
-                    continue;
-                }
-
-                let y_pixel = y_pos * self.char_height;
-
-                // Skip characters below screen
-                if y_pixel > self.config.screen_height as f32 {
-                    continue;
-                }
-
-                // Get color based on position in trail
-                let rgba = self.config.color_scheme.get_color_with_alpha(trail_pos);
-                let color = Color::from_rgba_tuple(rgba);
-
-                render_chars.push(RenderChar {
-                    character: ch,
-                    x: x_pixel,
-                    y: y_pixel,
-                    color,
-                    font_size: self.font_size,
-                });
-            }
+            self.push_column(column, 1.0, 1.0, &mut render_chars);
         }
 
         render_chars
     }
+
+    /// Append the visible characters of one rain column
+    fn push_column(
+        &self,
+        column: &RainColumn,
+        alpha_scale: f32,
+        font_scale: f32,
+        out: &mut Vec<RenderChar>,
+    ) {
+        if !column.active {
+            return;
+        }
+
+        let x_pixel = column.x as f32 * self.char_width;
+
+        for (ch, y_pos, trail_pos) in column.get_trail_positions() {
+            let y_pixel = y_pos * self.char_height;
+
+            // Skip characters above or below the screen
+            if y_pos < 0.0 || y_pixel > self.config.screen_height as f32 {
+                continue;
+            }
+
+            // Get color based on position in trail
+            let rgba = self
+                .config
+                .color_scheme
+                .shade(trail_pos, self.config.shading);
+            let mut color = Color::from_rgba_tuple(rgba);
+            color.a *= alpha_scale;
+
+            out.push(RenderChar {
+                character: ch,
+                x: x_pixel,
+                y: y_pixel,
+                color,
+                font_size: self.font_size * font_scale,
+            });
+        }
+    }
+}
+
+/// Base trail length for the configured speed, scaled up for density
+fn scaled_trail_length(config: &ScreenSaverConfig) -> usize {
+    (config.speed.max_trail_length() as f32 * TRAIL_LENGTH_SCALE).round() as usize
+}
+
+/// Create foreground and background columns to fill the configured screen
+fn build_columns(
+    config: &ScreenSaverConfig,
+    char_width: f32,
+    rng: &mut impl Rng,
+) -> (Vec<RainColumn>, Vec<RainColumn>) {
+    let num_columns = (config.screen_width as f32 / char_width).ceil() as usize;
+    let max_length = scaled_trail_length(config);
+    let base_speed = config.speed.speed_multiplier();
+
+    let columns = (0..num_columns)
+        .map(|x| RainColumn::new(x, max_length, base_speed, rng))
+        .collect();
+
+    // Background rain is sparser, slower, and has shorter trails
+    let background_columns = if config.enable_background_layer {
+        (0..num_columns)
+            .step_by(BACKGROUND_COLUMN_STEP)
+            .map(|x| RainColumn::new(x, max_length / 2, base_speed * BACKGROUND_SPEED_FACTOR, rng))
+            .collect()
+    } else {
+        Vec::new()
+    };
+
+    (columns, background_columns)
 }
 
 #[cfg(test)]
@@ -483,5 +387,28 @@ mod tests {
             slow_matrix.config().speed.max_trail_length()
                 > fast_matrix.config().speed.max_trail_length()
         );
+    }
+
+    /// Average fraction of screen cells covered by characters over many frames
+    fn average_coverage(matrix: &mut MatrixRain) -> f32 {
+        for _ in 0..600 {
+            matrix.update();
+        }
+        let rows = matrix.config().screen_height as f32 / matrix.char_height;
+        let cells = matrix.total_columns() as f32 * rows;
+        let frames = 200;
+        let mut total = 0.0;
+        for _ in 0..frames {
+            matrix.update();
+            total += matrix.get_render_data().len() as f32 / cells;
+        }
+        total / frames as f32
+    }
+
+    #[test]
+    fn test_rain_is_dense() {
+        let mut matrix = MatrixRain::new(ScreenSaverConfig::default());
+        let coverage = average_coverage(&mut matrix);
+        assert!(coverage >= 0.28, "coverage too sparse: {:.2}", coverage);
     }
 }
